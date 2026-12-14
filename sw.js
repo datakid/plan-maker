@@ -1,4 +1,4 @@
-const VERSION = '5.3.1';
+const VERSION = '5.4.0';
 const CACHE = 'alkhitta-'+VERSION;
 const ASSETS = [
   "./",
@@ -8,6 +8,7 @@ const ASSETS = [
   "icons/icon-192.png",
   "icons/icon-512.png",
   "css/app.css",
+  "css/polish.css",
   "js/boot.js",
   "js/worker.js",
   "js/app.js",

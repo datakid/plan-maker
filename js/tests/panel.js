@@ -1,7 +1,7 @@
 (function(){
   const lines = [];
   let box = null, head = null, list = null, done = false;
-  const orig = console.log.bind(console);
+  const orig = (...args)=>{ if(!/^PASS /.test(args[0])) console.info(...args); if(/^RESULT/.test(args[0])) document.body.id='finished'; };
   function build(){
     if(box || !document.body) return;
     box = document.createElement('div');

@@ -17,6 +17,7 @@ window.addEventListener('load', async ()=>{
   await sleep(300);
   SEED_JSON = JSON.stringify(App.data);
   try{
+    if(!window.asyncOnly){
     const s = S();
     const people = activePeople();
     const pool0 = people.filter(p=>p.pool===s.pools[0].id), pool1 = people.filter(p=>p.pool!==s.pools[0].id);
@@ -195,9 +196,10 @@ window.addEventListener('load', async ()=>{
     step('english mode', ()=>{ setLang('en'); goTab('rules'); const r = $('#rule-goals').textContent.includes('People goals'); goTab('plan'); App.ui.view = 'summary'; renderResults(); setLang('ar'); return r; });
     step('persist + reload data', ()=>{ saveNow(); const raw = JSON.parse(localStorage.getItem(STORE_KEY)); return raw.settings.goals.length===s.goals.length; });
 
+    }
     const ONLY_RE = (()=>{ const q = new URLSearchParams(location.search).get('only'); return q ? new RegExp(q) : null; })();
-    try{ runRegress(ONLY_RE); }catch(e){ ok('regression suite ran', false, 'EXC '+e.message); }
-    try{ await runShipAsync(ONLY_RE); }catch(e){ ok('async regression suite ran', false, 'EXC '+e.message); }
+    if(!window.asyncOnly) try{ runRegress(ONLY_RE); }catch(e){ ok('regression suite ran', false, 'EXC '+e.message); }
+    console.info('Sync results',TEST.pass,TEST.fail); if(!window.syncOnly) try{ await runShipAsync(window.asyncFilter || ONLY_RE); }catch(e){ ok('async regression suite ran', false, 'EXC '+e.message); }
     await sleep(200);
     ok('no uncaught errors', TEST.errors.length===0, TEST.errors.join(' | '));
     console.log(suiteFinish(TEST.cases.map(c=>c.name).concat(SHIP_ASYNC.map(c=>c.name)), !!ONLY_RE));

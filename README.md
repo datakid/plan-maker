@@ -1,4 +1,18 @@
-# الخطة · al-Khitta 4.0
+# الخطة · al-Khitta 5.4.0
+
+Static browser planner based on https://github.com/datakid/plan-maker (04ded5437ebb6dcc8e856886e40fd51eace0c1bd). Open `index.html` over HTTP(S). Tabs: `#plan`, `#facilities`, `#team`, `#rules`, `#data`. No live deployment configured here. Records stay in the browser on this origin (`alkhitta.v5`, `alkhitta.plan.v5`); use the Data tab for backup and restore when moving origins. No visitor records imported.
+
+## Current build
+
+- The original fonts, favicon, light/dark themes, Arabic/English UI, templates, worker and offline shell are local. `css/polish.css` adds the responsive setup board. Click a date to adjust a holiday or extra workday. The ring previews requested visits, not solved assignments.
+- Classic runs the existing solver. Adaptive (UI default) conditionally retries unresolved plans. Deep runs up to four searches with alternative seeds, layout, effort and warm starts. Mode selection is session-only. The unchanged scoring order is hard, intent, then soft penalty. Additional candidates must improve that ordering without increasing the hard violation count. See `plan.gen.search.portfolio` for the winning pass and scores. These are bounded searches, not proofs of optimality.
+- The preview host reserves `v` for Git refs. Asset URLs use `release` for cache busting and retain the version tag in the fragment. Update index, worker cache version and APP_VERSION together.
+- `test.html` is the full browser suite with isolated storage. For shorter browser timeouts use `sync-test.html`, `async-test.html`, `release-test.html`, `worker-test.html` (357, 88, 13, 8 passing assertions respectively including per-run error checks; zero failures or skips). `stress-test.html` adds 12 dense schedule comparisons at budgetScale 0.12: 9 improved preference scores, 3 ties, no change in hard violations. Worker fallback intentionally simulates a worker error. Earlier test modules live under `suite/`, newer ones under `js/tests/`.
+- Further validation: real-world long-horizon datasets, offline installation on the intended production origin and browser-specific print output. Only the application, assets and browser tests are included; upstream archival screenshots, historical builds and Node scripts are not part of this static project.
+
+## Upstream notes (historical paths and version numbers below)
+
+### الخطة · al-Khitta 4.0
 
 A rebuilt planner for inspection visits. It picks which facilities are due, spreads them across workdays, and assigns balanced teams. The rules can be tuned, but the defaults work as-is: open the app and press **Generate**.
 

@@ -763,12 +763,45 @@ function continueSearch(opts){
   return {plan, status, conflicts, search};
 }
 
-function generatePlan(opts){
+function generatePlan(opts={}){
+  if(!opts || !opts.portfolio || opts.continueFrom || opts.skipSearch) return solveBaseline(opts);
+  const deep = opts.portfolio==='deep';
+  const phases = deep ? [0,.4,.65,.84,1] : [0,.7,1];
+  const progress = i=>(stage,pct)=>opts.onProgress?.(stage,phases[i]+(phases[i+1]-phases[i])*pct);
+  const base = {...opts, portfolio:null,onProgress:progress(0)};
+  let best = solveBaseline(base);
+  if(!best.plan || best.error) return best;
+  const scores = [{...best.search.score}];
+  const initial = best.plan;
+  let winner = 0;
+  for(let i=1;i<phases.length-1;i++){
+    if(opts.abort?.() || isPerfect(best.search.score)) break;
+    const score = best.search.score;
+    if(!deep && (!score.hard && best.search.optimalOnIntent || best.conflicts?.length || initial.visits.length>180)) break;
+    const seed = ((opts.seed??20260101)+Math.imul(i,0x9e3779b1))>>>0;
+    const run = {...base,seed,budgetScale:(opts.budgetScale??1)*(deep ? 0.75 : 0.4),onProgress:progress(i)};
+    if(i===1 && !score.hard || i===3) run.warmFrom = clonePlan(best.plan);
+    if(i===2) run.quality='thorough';
+    const candidate = i===1 && score.hard ? solveBaseline({...run,alternateLayout:true}) : solveBaseline(run);
+    if(!candidate.plan || candidate.error) continue;
+    const check = validatePlan(candidate.plan);
+    scores.push({...candidate.search.score});
+    const incumbent = validatePlan(best.plan);
+    if(cmpScore(check,incumbent)<0 && check.hard<=incumbent.hard){ best=candidate; winner=i; }
+  }
+  best.search.portfolio = {winner,scores};
+  best.plan.gen.search.portfolio = best.search.portfolio;
+  opts.onProgress?.('done',1);
+  return best;
+}
+
+function solveBaseline(opts){
   opts = opts || {};
   const prevAbort = GenGuard.abort;
   GenGuard.abort = typeof opts.abort==='function' ? opts.abort : null;
   try{
     if(opts.continueFrom) return continueSearch(opts);
+    if(opts.alternateLayout) return generatePlanOnce({...opts,flowPartial:false});
     const first = generatePlanOnce(Object.assign({}, opts, {flowPartial:true}));
     const lay = first.plan && first.plan.gen && first.plan.gen.layout;
     const a = first.search && first.search.score;

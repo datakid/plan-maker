@@ -1,4 +1,4 @@
-const GEN_WORKER_URL = 'js/worker.js?v='+APP_VERSION;
+const GEN_WORKER_URL = 'js/worker.js';
 const GenRun = {active:null, mode:null, seq:0, _WorkerCtor:null};
 const GEN_SAFETY_MS = 120000;
 

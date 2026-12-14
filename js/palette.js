@@ -29,7 +29,7 @@ function palCollect(){
   act('keep', 'متابعة البحث', 'Keep searching', ['continue', 'استمرار'], ()=>{ goTab('plan'); setTimeout(()=>doGenerate(document.getElementById('generate-btn'), {continueFrom:App.plan}), 30); }, ()=>!!plan);
   act('approve', 'اعتماد الخطة', 'Approve plan', ['approve'], ()=>{ const r = approvePlan(); if(r.ok) toast(t('approved')); else { goTab('plan'); showApprovalBlockers(r.blockers); } }, ()=>!!plan && !plan.approved);
   act('unapprove', 'إلغاء الاعتماد', 'Undo approve', ['unapprove'], ()=>unapprovePlan(), ()=>!!plan && !!plan.approved);
-  act('undo', 'تراجع', 'Undo', ['undo edit'], ()=>{ goTab('plan'); stepHistory(-1); }, ()=>!!plan);
+  act('undo', 'تراجع', 'Undo', ['undo edit'], ()=>{ if(!App.plan || !PlanHistory.undo.length) return toast(palText('لا توجد تعديلات للتراجع عنها','No edits to undo')); goTab('plan'); stepHistory(-1); });
   act('redo', 'إعادة', 'Redo', ['redo'], ()=>{ goTab('plan'); stepHistory(1); }, ()=>!!plan);
   act('xlsx', 'تصدير Excel', 'Export XLSX', ['excel', 'download', 'تنزيل'], ()=>exportPlanFile('xlsx'), ()=>!!plan);
   act('csv', 'تصدير CSV', 'Export CSV', ['csv', 'download', 'تنزيل'], ()=>exportPlanFile('csv'), ()=>!!plan);

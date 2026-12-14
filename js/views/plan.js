@@ -14,7 +14,7 @@ function tileSummaries(){
     out.period = {v:presetLabel(P.preset), s:t('errRange'), warn:true};
   } else {
     const label = P.preset==='custom' ? fmtDate(isoOf(pv.start),'dm')+' – '+fmtDate(isoOf(pv.end),'dm') : presetLabel(P.preset);
-    out.period = {v:label, s:fmtDate(isoOf(pv.start),'dm')+' – '+fmtDate(isoOf(pv.end),'dm')+' · '+t('workdaysN', pv.workdays)};
+    out.period = {v:label, s:fmtDate(isoOf(pv.start),'dm')+' – '+fmtDate(isoOf(pv.end),'dm')};
   }
   const order = [6,0,1,2,3,4,5].filter(d=>C.workdays.includes(d));
   const extra = [];
@@ -22,7 +22,8 @@ function tileSummaries(){
   if(C.extra.length) extra.push('+'+C.extra.length);
   const tuned = Object.values(S().days).filter(c=>c && Object.values(c).some(x=>x!=null && x!=='' && !(Array.isArray(x) && !x.length))).length;
   if(tuned) extra.push(tuned+' '+t('rDays'));
-  out.workdays = {v: order.map(d=>wdName(d,'short')).join(' · ') || '—', s: extra.join(' · ') || order.length+' / 7'};
+  const contiguous = order.every((d,i)=>!i || d===(order[i-1]+1)%7);
+  out.workdays = {v:contiguous && order.length>1 ? wdName(order[0],'short')+' – '+wdName(order.at(-1),'short') : order.map(d=>wdName(d,'min')).join(' · ') || '—', s: extra.join(' · ') || t('workdaysN',pv.workdays||0)};
   const VD = S().volume;
   out.visits = {v:(pv.total||0)+' '+(App.ui.lang==='ar'?'زيارة':'visits'), s: pv.overCapacity ? t('vOver', pv.total, pv.capacity) : (pv.goal==='range' && pv.workdays ? t(VD.dayMode==='exactly' ? 'vDayExactly' : 'vDayUpTo', VD.perDay||1, pv.workdays) : t('vSummary', pv.basic||0, pv.contracted||0)), warn:!!pv.overCapacity};
   const act = activePeople();
@@ -51,6 +52,7 @@ function buildSetupStrip(){
   for(const d of defs){
     const v = el('span', {class:'v'}), s = el('span', {class:'s'});
     const tile = el('button', {type:'button', class:'setup-tile', 'aria-haspopup':'dialog'}, [el('span', {class:'k'}, [el('span', {html:d.icon, style:{display:'flex'}}), t(d.label)]), v, s]);
+    tile.dataset.kind = d.k;
     tile.addEventListener('click', ()=>popover(tile, (close, refresh)=>[el('div', {class:'pop-title'}, t(d.label)), d.build(refresh)], {width:d.k==='visits'||d.k==='team'||d.k==='goals'||d.k==='fixed'?400:380, noRefocus:false}));
     tiles[d.k] = {tile, v, s};
     strip.appendChild(tile);
@@ -65,6 +67,9 @@ function buildSetupStrip(){
     for(const k in tiles){ tiles[k].v.textContent = sm[k].v; tiles[k].s.textContent = sm[k].s; tiles[k].s.classList.toggle('warn', !!sm[k].warn); }
     btn.querySelector('.gl').textContent = App.plan ? t('regenerate') : t('generate');
     go.hidden = !App.plan;
+    strip.classList.toggle('preparing',!App.plan);
+    for(const {tile,v,s} of Object.values(tiles)) tile.title = v.textContent+' · '+s.textContent;
+    if(!App.plan && document.getElementById('plan-empty')) renderResults();
   };
   strip.update();
   PlanView.strip = strip;
@@ -233,7 +238,8 @@ function doGenerate(btn, genOpts){
   for(const l of labels) if(l) l.textContent = t('generating');
   genStatusNode();
   setGenProgress('select', 0);
-  const h = startGeneration(genOpts || {}, setGenProgress);
+  const mode = PlanView.mode || 'adaptive';
+  const h = startGeneration(genOpts || (mode==='classic' ? {} : {portfolio:mode}), setGenProgress);
   return h.promise.then(res=>{
     const st = document.getElementById('gen-status'); if(st) st.remove();
     for(const b of document.querySelectorAll('.gen-btn')){ b.disabled = false; b.classList.remove('busy'); }
@@ -264,11 +270,64 @@ function doGenerate(btn, genOpts){
 
 function renderPlan(root){
   const strip = buildSetupStrip();
-  root.appendChild(strip);
+  root.append(el('div',{class:'plan-title'},[el('h1',null,bi('إعداد الخطة','Plan setup')),el('button',{class:'rules-link',onclick:()=>goTab('rules')},[el('span',{html:ICON.rules}),bi('إعدادات القواعد','Rule settings')])]),strip);
   const results = el('div', {class:'stack', id:'plan-results'});
   root.appendChild(results);
   PlanView.results = results;
   renderResults();
+}
+function bi(ar,en){ return App.ui.lang==='ar' ? ar : en; }
+function previewBoard(){
+  const pv=volumePreview(), start=pv.start??todayOrd(), end=pv.end??(start-1);
+  const panel=el('section',{class:'card schedule'});
+  const first=start-ymdOf(start).d+1;
+  if(PlanView.first!==first){ PlanView.month=first; PlanView.first=first; }
+  function paint(){
+    clear(panel);
+    const month=PlanView.month, next=addMonthsOrd(month,1), {y,m}=ymdOf(month);
+    const nav=(n,title)=>el('button',{class:'month-arrow',type:'button',title,'aria-label':title,onclick:()=>{PlanView.month=addMonthsOrd(month,n); paint(); panel.querySelectorAll('.month-arrow')[n===1?1:0].focus();}},el('span',{class:n===1?'forward':'back'}));
+    const now=el('button',{class:'jump-now',type:'button',onclick:()=>{PlanView.month=todayOrd()-ymdOf(todayOrd()).d+1;paint();}},bi('اليوم','Today'));
+    panel.append(el('div',{class:'month-top'},[el('h2',null,[el('span',{html:ICON.cal}),monthName(m)+' '+y]),now,nav(-1,bi('الشهر السابق','Previous month')),nav(1,bi('الشهر التالي','Next month'))]));
+    const grid=el('div',{class:'month-grid'});
+    for(let d=0;d<7;d++) grid.append(el('span',{class:'weekday'},wdName(d,'short')));
+    const offset=month-wdOf(month), count=Math.max(35,Math.ceil((next-offset)/7)*7);
+    for(let i=offset;i<offset+count;i++){
+      const iso=isoOf(i), inRange=i>=start && i<=end, fixed=isOverrideDate(iso), work=isWorkday(i);
+      const state=fixed?t('sFixed'):work?bi('يوم عمل','Workday'):bi('يوم راحة','Day off');
+      const title=fmtDate(iso)+' · '+state;
+      const cell=el('button',{type:'button',title,'aria-label':title,'aria-haspopup':'dialog',class:'date-box'+(i<month||i>=next?' adjacent':'')+(inRange?(work?' working':' resting'):'')+(todayOrd()===i?' current':'')+(fixed?' pinned':'')},el('span',null,String(ymdOf(i).d)));
+      cell.onclick=()=>popover(cell,close=>{
+        const cal=S().calendar;
+        const change=key=>{
+          const had=cal[key].includes(iso);
+          for(const k of ['holidays','extra']) cal[k]=cal[k].filter(x=>x!==iso);
+          if(!had) cal[key].push(iso);
+          close(); settingsChanged();
+        };
+        const key=cal.holidays.includes(iso)?'holidays':cal.extra.includes(iso)?'extra':work?'holidays':'extra';
+        return [el('div',{class:'pop-title'},title),fixed?el('button',{class:'btn outline',onclick:()=>{close();document.querySelector('[data-kind="fixed"]').click();}},t('sFixed')):el('button',{class:'btn outline',onclick:()=>change(key)},cal[key].includes(iso)?bi('استعادة الجدول المعتاد','Restore normal schedule'):work?bi('تعيين كإجازة','Mark as holiday'):bi('إضافة يوم عمل','Add workday'))];
+      },{width:275});
+      grid.append(cell);
+    }
+    panel.append(grid,el('div',{class:'month-key'},[el('span',{class:'key-work'},bi('يوم عمل','Workday')),el('span',{class:'key-rest'},bi('يوم راحة','Day off')),el('span',{class:'key-now'},bi('اليوم','Today')),el('button',{class:'return-start',onclick:()=>{PlanView.month=first;paint();}},pv.invalid?t('errRange'):fmtDate(isoOf(start),'dm')+(end>=start?' – '+fmtDate(isoOf(end),'dm'):''))]));
+  }
+  paint();
+  const total=pv.total||0, pct=total?100*pv.basic/total:0;
+  const ring=el('div',{class:'volume-ring',html:`<svg viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke-width="11"><circle cx="60" cy="60" r="53" stroke="var(--line)"/>${total?`<g transform="rotate(-90 60 60)"><circle cx="60" cy="60" r="53" pathLength="100" stroke="var(--gold)"/><circle cx="60" cy="60" r="53" pathLength="100" stroke="var(--primary)" stroke-dasharray="${pct} 100"/></g>`:''}</svg>`});
+  ring.append(el('strong',null,String(total)),el('span',null,bi('زيارة','visits')));
+  const row=(label,num,c)=>el('div',{class:'mix-line '+c},[label,el('b',null,String(num||0))]);
+  const mix=el('div',{class:'visit-mix'},[ring,el('div',{class:'mix-labels'},[row(bi('أساسية','Basic'),pv.basic,'basic-line'),row(bi('متعاقدة','Contracted'),pv.contracted,'contract-line')])]);
+  const mode=el('select',{'aria-label':bi('نمط التوليد','Solver mode'),onchange:e=>PlanView.mode=e.target.value},[['adaptive',bi('تكيفي','Adaptive')],['deep',bi('بحث معمّق','Deep search')],['classic',bi('تقليدي','Classic')]].map(([value,label])=>el('option',{value},label)));
+  mode.value=PlanView.mode||'adaptive';
+  const issue=pv.invalid?t('errRange'):pv.overCapacity?t('vOver',total,pv.capacity):pv.reachable===false?t('covUnreachable'):!pv.workdays?bi('لا توجد أيام عمل','No workdays'):'';
+  const summary=el('section',{class:'card overview'},[
+    el('h2',null,[el('span',{html:ICON.chart}),bi('ملخص الخطة','Plan overview')]),mix,
+    el('div',{class:'stat-row'},[bi('أيام العمل','Workdays'),el('b',null,String(pv.workdays||0))]),
+    el('div',{class:'stat-row'},[bi('أعضاء الفريق','Active team'),el('b',null,String(activePeople().length))]),
+    el('label',{class:'stat-row'},[bi('نمط التوليد','Solver mode'),mode]),
+    issue?el('div',{class:'banner warn',role:'status'},issue):null,
+    el('button',{type:'button',class:'gen-btn',onclick:e=>runGenerate(e.currentTarget)},[el('span',{html:ICON.sparkle}),el('span',{class:'gl'},t('generate'))])]);
+  return el('div',{id:'plan-empty'},[panel,summary]);
 }
 function firstRunChecklist(){
   const step = (n, title, hint, btn)=>el('li', {class:'check-step'}, [
@@ -291,15 +350,7 @@ function renderResults(){
   const old = document.getElementById('plan-actionbar'); if(old) old.remove();
   const plan = App.plan;
   if(!plan){
-    const pv = volumePreview();
-    const gp = goalsPreview();
-    root.appendChild(el('section', {class:'card hero', id:'plan-empty'}, [
-      el('div', {class:'brand-mark', style:{width:'56px', height:'56px', borderRadius:'18px'}, html:WORDMARK}),
-      el('button', {type:'button', class:'gen-btn', onclick:e=>runGenerate(e.currentTarget)}, [el('span', {html:ICON.sparkle, style:{display:'flex'}}), el('span', {class:'gl'}, t('generate'))]),
-      el('p', null, pv.invalid ? t('errRange') : t('vSummary', pv.basic, pv.contracted)+' · '+t('workdaysN', pv.workdays)),
-      gp && (gp.must || gp.try || gp.fixed) ? el('p', null, t('goalsDemand', gp.must, gp.try)+(gp.fixed ? ' · '+t('fixedN', gp.fixed) : '')) : null,
-      el('p', null, t('genHint'))
-    ]));
+    root.appendChild(previewBoard());
     root.appendChild(firstRunChecklist());
     return;
   }
